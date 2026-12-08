@@ -1,0 +1,104 @@
+# agent-estimate
+
+Calibrated time estimates for coding agents.
+
+The agent gives an unscaled breakdown before it starts. agent-estimate scales it by how long similar past tasks really took, with the same model where there is enough history, and records the actual time when the task ends. Over time the estimates converge on reality, and the log shows which models and task types are off and why.
+
+It ships four things in one package:
+
+| Part | For |
+|---|---|
+| `agent-estimate` CLI | any agent that can run a shell: Claude Code, Codex, Pi, scripts |
+| Pi extension | an `estimate` tool that fills in model, session and tool-call count, plus `/estimates` |
+| `estimate` skill | the procedure, harness-neutral: when to estimate, how to stop, the miss rule |
+| Library | `import { Estimator, calibrate, computeStats } from "agent-estimate"` |
+
+## Install
+
+Pi (extension + skill):
+
+```bash
+pi install npm:agent-estimate
+```
+
+Any other agent: install the CLI and point the agent at the skill.
+
+```bash
+npm i -g agent-estimate
+# Claude Code: copy the skill
+cp -r "$(npm root -g)/agent-estimate/skills/estimate" ~/.claude/skills/
+```
+
+Or add to your `AGENTS.md` / `CLAUDE.md`: "Before a non-trivial task, follow the estimate skill (`agent-estimate --help`)."
+
+## How it works
+
+```
+start  → raw = sum(breakdown)
+         ratio = median(actual / raw) over past finished tasks:
+                 same type + model (≥3 samples) → same type → everything → 1.0
+         est = raw × ratio, range = raw × [p25, p75]
+         clock starts (state in <log>.active.json, so start and stop can be separate processes)
+stop   → actual = wall-clock minutes (or --actual)
+         refused if |actual − est| / est > 30% and no miss_reason
+         record appended to the log
+```
+
+- **Outliers.** With 5+ samples, ratios whose modified z-score on a log scale exceeds 3.5 are dropped, so one stalled 14-hour run does not wreck a tier. Mark known stalls with `outlier: true` to exclude them outright.
+- **Models.** `anthropic/claude-sonnet-5-5:low` and `:high` count as the same model; thinking level and trailing `(…)` annotations are ignored when matching.
+- **Confidence.** high: 10+ samples and p75/p25 ≤ 3. medium: 5+ and ≤ 6. low otherwise.
+
+## CLI
+
+```
+agent-estimate start --task "..." --type feature --tags ts,api --breakdown inspection=10,implementation=40,validation=15
+agent-estimate status
+agent-estimate stop [--actual 14] [--breakdown-actual inspection=3,implementation=8] [--miss-reason "..."] [--lesson "..."] [--outlier]
+agent-estimate cancel --reason "user changed plans"
+agent-estimate calibrate --type feature [--model provider/id]
+agent-estimate stats [--by type|model|type+model]
+agent-estimate lint
+agent-estimate config
+```
+
+Add `--json` to any command for machine-readable output. Exit codes: 0 ok, 1 error or lint errors, 3 a miss_reason is required.
+
+Model and session default to `AGENT_ESTIMATE_MODEL` / `AGENT_ESTIMATE_SESSION`, then Pi's `PI_PROVIDER`/`PI_MODEL`/`PI_REASONING_LEVEL` and `PI_SESSION_ID`.
+
+## Configuration
+
+`~/.config/agent-estimate/config.json` (or `$AGENT_ESTIMATE_CONFIG`):
+
+```json
+{
+  "log": "~/notes/estimates.jsonl",
+  "minSamples": 3,
+  "missThreshold": 0.3,
+  "lessonRepeat": 3
+}
+```
+
+Precedence: CLI flags > `AGENT_ESTIMATE_LOG` > config file > default `~/.local/share/agent-estimate/estimates.jsonl`.
+
+## Log format
+
+One JSON object per line:
+
+```json
+{"ts":"2026-12-07T20:46:00+01:00","session_id":"…","model":"anthropic/claude-sonnet-5-5:low","task":"add CSV export","type":"feature","tags":["ts"],"raw_est_min":80,"est_min":36,"range_min":[12,60],"confidence":"low","breakdown_est":{"inspection":10,"implementation":55,"validation":15},"actual_min":30,"breakdown_actual":{"inspection":4,"implementation":20,"validation":6},"tool_calls":22,"lesson":"…"}
+```
+
+`actual_min: null` means cancelled. `raw_est_min` may be missing in hand-written entries; calibration then uses `est_min`. `agent-estimate lint` reports anything malformed.
+
+## Development
+
+```bash
+npm test         # node --test, no build needed (Node ≥ 22.19 strips types)
+npm run check    # typecheck
+npm run build    # dist/ for the CLI and library
+pi -e . -p "call the estimate tool with action status"   # smoke-test the extension
+```
+
+## License
+
+MIT

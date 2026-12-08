@@ -1,0 +1,179 @@
+#!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { calibrate } from "./calibrate.ts";
+import { Estimator, MissReasonRequiredError } from "./estimator.ts";
+import { formatFinished, formatStart, formatStats } from "./format.ts";
+import type { Breakdown } from "./record.ts";
+import { computeStats, type GroupBy } from "./stats.ts";
+import { configPath, loadConfig, readLog } from "./store.ts";
+
+const HELP = `agent-estimate: calibrated time estimates for coding agents
+
+Usage: agent-estimate <command> [options]
+
+Commands:
+  start      Calibrate a raw breakdown against the log and start the clock
+             --task <text> --type <type> --breakdown inspection=10,implementation=40,validation=15
+             [--tags a,b] [--model provider/id:level] [--session <id>]
+  stop       Stop the clock and append the record
+             [--id <id>] [--actual <min>] [--breakdown-actual k=v,...] [--tool-calls <n>]
+             [--miss-reason <text>] [--lesson <text>] [--outlier]
+  cancel     Log an abandoned task with actual_min null   [--id <id>] [--reason <text>]
+  status     List running estimates
+  calibrate  Show the ratio a new task would get           --type <type> [--model <model>]
+  stats      Accuracy per group                            [--by type|model|type+model]
+  lint       Validate every log line; exits 1 on errors
+  config     Print the resolved configuration
+
+Global options:
+  --log <path>   Log file (default: $AGENT_ESTIMATE_LOG, then config file, then XDG data dir)
+  --json         Machine-readable output
+
+Model and session default to $AGENT_ESTIMATE_MODEL / $AGENT_ESTIMATE_SESSION, then Pi's
+$PI_PROVIDER/$PI_MODEL:$PI_REASONING_LEVEL and $PI_SESSION_ID.
+`;
+
+export function parseBreakdown(s: string | undefined): Breakdown | undefined {
+  if (!s) return undefined;
+  const out: Breakdown = {};
+  for (const part of s.split(",")) {
+    const [k, v] = part.split("=").map((p) => p.trim());
+    const n = Number(v);
+    if (!k || !Number.isFinite(n) || n < 0) throw new Error(`bad breakdown step "${part}": use name=minutes`);
+    out[k] = n;
+  }
+  return out;
+}
+
+function envModel(env: NodeJS.ProcessEnv): string | undefined {
+  if (env.AGENT_ESTIMATE_MODEL) return env.AGENT_ESTIMATE_MODEL;
+  if (env.PI_PROVIDER && env.PI_MODEL)
+    return `${env.PI_PROVIDER}/${env.PI_MODEL}${env.PI_REASONING_LEVEL ? `:${env.PI_REASONING_LEVEL}` : ""}`;
+  return undefined;
+}
+
+const num = (s: string | undefined) => {
+  if (s == null) return undefined;
+  const n = Number(s);
+  if (!Number.isFinite(n)) throw new Error(`not a number: ${s}`);
+  return n;
+};
+
+export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): { code: number; out: string } {
+  const { values: o, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      log: { type: "string" },
+      json: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+      task: { type: "string" },
+      type: { type: "string" },
+      tags: { type: "string" },
+      breakdown: { type: "string" },
+      model: { type: "string" },
+      session: { type: "string" },
+      id: { type: "string" },
+      actual: { type: "string" },
+      "breakdown-actual": { type: "string" },
+      "tool-calls": { type: "string" },
+      "miss-reason": { type: "string" },
+      lesson: { type: "string" },
+      outlier: { type: "boolean" },
+      reason: { type: "string" },
+      by: { type: "string" },
+    },
+  });
+  const cmd = positionals[0];
+  if (o.help || !cmd) return { code: cmd || o.help ? 0 : 1, out: HELP };
+
+  const config = loadConfig(o.log ? { log: o.log } : {}, env);
+  const est = new Estimator(config);
+  const session = o.session ?? env.AGENT_ESTIMATE_SESSION ?? env.PI_SESSION_ID ?? null;
+  const emit = (data: unknown, text: string) => ({ code: 0, out: o.json ? JSON.stringify(data, null, 2) : text });
+
+  switch (cmd) {
+    case "start": {
+      const r = est.start({
+        task: o.task ?? "",
+        type: o.type ?? "",
+        tags: o.tags?.split(",").map((t) => t.trim()).filter(Boolean),
+        breakdown: parseBreakdown(o.breakdown) ?? {},
+        model: o.model ?? envModel(env) ?? null,
+        session_id: session,
+      });
+      return emit(r, formatStart(r));
+    }
+    case "stop": {
+      const r = est.stop({
+        id: o.id,
+        session_id: session,
+        actual_min: num(o.actual),
+        breakdown_actual: parseBreakdown(o["breakdown-actual"]),
+        tool_calls: num(o["tool-calls"]),
+        miss_reason: o["miss-reason"],
+        lesson: o.lesson,
+        outlier: o.outlier,
+      });
+      return emit(r, formatFinished(r));
+    }
+    case "cancel": {
+      const r = est.cancel({ id: o.id, session_id: session, reason: o.reason });
+      return emit(r, formatFinished(r));
+    }
+    case "status": {
+      const active = est.active();
+      const text = active.length
+        ? active
+            .map((a) => `${a.id}  ${est.elapsedMin(a)}/${a.record.est_min} min  ${a.record.type}  ${a.record.task}`)
+            .join("\n")
+        : "No estimate is running.";
+      return emit(active, text);
+    }
+    case "calibrate": {
+      if (!o.type) throw new Error("--type is required");
+      const c = calibrate(est.records(), { type: o.type, model: o.model ?? envModel(env) }, { minSamples: config.minSamples });
+      return emit(c, `ratio ${c.ratio.toFixed(2)} (p25 ${c.p25.toFixed(2)}, p75 ${c.p75.toFixed(2)}), n=${c.n}, basis ${c.basis}, ${c.confidence} confidence`);
+    }
+    case "stats": {
+      const by = (o.by ?? "type") as GroupBy;
+      if (!["type", "model", "type+model"].includes(by)) throw new Error("--by must be type, model or type+model");
+      const s = computeStats(est.records(), { by, missThreshold: config.missThreshold, lessonRepeat: config.lessonRepeat });
+      return emit(s, formatStats(s));
+    }
+    case "lint": {
+      const lines = readLog(config.log, config.missThreshold);
+      const problems = lines.filter((l) => l.issues.length);
+      const errors = problems.reduce((n, l) => n + l.issues.filter((i) => i.level === "error").length, 0);
+      const text = [
+        ...problems.flatMap((l) => l.issues.map((i) => `${config.log}:${l.line}: ${i.level}: ${i.message}`)),
+        `${lines.length} lines, ${errors} errors, ${problems.reduce((n, l) => n + l.issues.length, 0) - errors} warnings`,
+      ].join("\n");
+      return { ...emit(problems, text), code: errors ? 1 : 0 };
+    }
+    case "config":
+      return emit({ ...config, configFile: configPath(env) }, JSON.stringify({ ...config, configFile: configPath(env) }, null, 2));
+    default:
+      return { code: 1, out: `unknown command "${cmd}"\n\n${HELP}` };
+  }
+}
+
+const isEntry = () => {
+  try {
+    return realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
+  } catch {
+    return false;
+  }
+};
+if (isEntry()) {
+  try {
+    const { code, out } = main(process.argv.slice(2));
+    (code ? process.stderr : process.stdout).write(`${out}\n`);
+    process.exitCode = code;
+  } catch (e) {
+    process.stderr.write(`agent-estimate: ${(e as Error).message}\n`);
+    process.exitCode = e instanceof MissReasonRequiredError ? 3 : 1;
+  }
+}
