@@ -1,18 +1,23 @@
 import { StringEnum } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import { Type } from "typebox";
 import { Estimator, MissReasonRequiredError, type StartResult } from "./estimator.ts";
 import { formatFinished, formatStart, formatStats } from "./format.ts";
 import type { EstimateRecord } from "./record.ts";
 import { computeStats } from "./stats.ts";
-import { loadConfig } from "./store.ts";
+import { loadConfig, readRecords } from "./store.ts";
+import { renderTerminal } from "./chart.ts";
 
 const Minutes = Type.Record(Type.String(), Type.Number({ minimum: 0 }), {
   description: "Step name to minutes, e.g. {inspection: 10, implementation: 40, validation: 15}",
 });
 
+const ACTIONS = ["start", "stop", "cancel", "status", "stats"] as const;
+
 const Params = Type.Object({
-  action: StringEnum(["start", "stop", "cancel", "status", "stats"] as const),
+  // StringEnum emits a plain `enum` (friendlier to some providers than anyOf/const); Unsafe restores the static type.
+  action: Type.Unsafe<(typeof ACTIONS)[number]>(StringEnum(ACTIONS)),
   task: Type.Optional(Type.String({ description: "start: short task summary" })),
   type: Type.Optional(
     Type.String({ description: "start: bugfix | feature | refactor | research | review | config | docs" }),
@@ -26,6 +31,9 @@ const Params = Type.Object({
   lesson: Type.Optional(Type.String({ description: "stop: reusable lesson for future estimates" })),
   outlier: Type.Optional(Type.Boolean({ description: "stop: exclude from calibration (stall unrelated to the work)" })),
 });
+
+const CHART_ENTRY = "agent-estimate-chart";
+type ChartEntry = { last?: number };
 
 type Details = { action: string; started?: StartResult; record?: EstimateRecord; error?: string };
 
@@ -115,11 +123,29 @@ export default function estimateExtension(pi: ExtensionAPI) {
     },
   });
 
+  // The chart is a transcript entry, not a message: the model never sees it, and it re-renders at the current width.
+  pi.registerEntryRenderer<ChartEntry>(CHART_ENTRY, (entry, _options, theme) => {
+    const { config } = estimator();
+    const records = readRecords(config.log, config.missThreshold);
+    const last = entry.data?.last;
+    return {
+      render: (width: number) =>
+        [
+        "",
+        ...renderTerminal(records, { width, last, missThreshold: config.missThreshold, theme: theme.appearance }),
+        "",
+        ...formatStats(computeStats(records, { by: "type+model", missThreshold: config.missThreshold })).split("\n"),
+        "",
+        ].map((line) => truncateToWidth(line, width)),
+      invalidate: () => {},
+    };
+  });
+
   pi.registerCommand("estimates", {
-    description: "Show estimate accuracy by type and model",
-    handler: async (_args, ctx) => {
-      const est = estimator();
-      ctx.ui.notify(formatStats(computeStats(est.records(), { by: "type+model", missThreshold: est.config.missThreshold })), "info");
+    description: "Chart estimate vs actual per task, then accuracy by type and model. Optional: number of tasks",
+    handler: async (args) => {
+      const last = Number.parseInt(args.trim(), 10);
+      pi.appendEntry<ChartEntry>(CHART_ENTRY, { last: Number.isFinite(last) && last > 0 ? last : undefined });
     },
   });
 }

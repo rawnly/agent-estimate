@@ -45,4 +45,5 @@ Then tell the user estimate vs actual in one line, plus the reason for any miss.
 - One running estimate per task; `status` lists running ones.
 - Only the main agent starts and stops estimates. Sub-agents report their timing in the reply.
 - Never put secrets or personal data in task, tags or lessons.
+- `agent-estimate chart --svg <file>` renders estimate vs actual per task; attach it when reporting on estimation accuracy.
 - `agent-estimate stats` shows lessons that repeated 3+ times: write them down where future agents will read them.

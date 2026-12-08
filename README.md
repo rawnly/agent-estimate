@@ -9,7 +9,7 @@ It ships four things in one package:
 | Part | For |
 |---|---|
 | `agent-estimate` CLI | any agent that can run a shell: Claude Code, Codex, Pi, scripts |
-| Pi extension | an `estimate` tool that fills in model, session and tool-call count, plus `/estimates` |
+| Pi extension | an `estimate` tool that fills in model, session and tool-call count, plus `/estimates` (chart + stats) |
 | `estimate` skill | the procedure, harness-neutral: when to estimate, how to stop, the miss rule |
 | Library | `import { Estimator, calibrate, computeStats } from "agent-estimate"` |
 
@@ -49,6 +49,18 @@ stop   → actual = wall-clock minutes (or --actual)
 - **Harness.** Each record notes the harness that ran it (`pi`, `claude-code`, or whatever `--harness` / `AGENT_ESTIMATE_HARNESS` says; unknown harnesses stay empty). It shows up in `stats --by harness` but does not split calibration tiers yet, because the per-harness samples are too few.
 - **Confidence.** high: 10+ samples and p75/p25 ≤ 3. medium: 5+ and ≤ 6. low otherwise.
 
+## Chart
+
+`agent-estimate chart` draws estimate vs actual for the most recent tasks as an ordered-dither bar chart: the estimate is a hatched grey bar, the actual a dithered bar coloured by verdict (green within the miss threshold, orange over, blue under, red for flagged outliers). The y axis is logarithmic, because task times range from 1 minute to many hours.
+
+- In a terminal it draws truecolor braille dots (2×4 per cell), which works in any truecolor terminal.
+- `--svg chart.svg` writes a standalone SVG for sharing. Hover a bar pair to see its task.
+- In Pi, `/estimates [n]` shows the chart and the stats table in the transcript; the model does not see it.
+
+![Estimate vs actual chart](docs/chart.png)
+
+The dither engine (Bayer thresholds, OKLCH tone ramps, fills, braille packing) is a TypeScript port of `dither-core` and `dither-ratatui` from [dither-kit-rs](https://github.com/DeepanshuMishraa/dither-kit-rs) by Deepanshu Mishra (MIT/Apache-2.0), itself inspired by [dither-kit](https://github.com/Boring-Software-Inc/dither-kit).
+
 ## CLI
 
 ```
@@ -58,6 +70,7 @@ agent-estimate stop [--actual 14] [--breakdown-actual inspection=3,implementatio
 agent-estimate cancel --reason "user changed plans"
 agent-estimate calibrate --type feature [--model provider/id]
 agent-estimate stats [--by type|model|type+model|harness]
+agent-estimate chart [--last 30] [--rows 10] [--svg chart.svg] [--light] [--no-color]
 agent-estimate lint
 agent-estimate config
 ```

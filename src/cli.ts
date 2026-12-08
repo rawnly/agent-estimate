@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { realpathSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { calibrate } from "./calibrate.ts";
+import { renderSvg, renderTerminal } from "./chart.ts";
 import { Estimator, MissReasonRequiredError } from "./estimator.ts";
 import { formatFinished, formatStart, formatStats } from "./format.ts";
 import type { Breakdown } from "./record.ts";
@@ -24,6 +25,8 @@ Commands:
   status     List running estimates
   calibrate  Show the ratio a new task would get           --type <type> [--model <model>]
   stats      Accuracy per group                            [--by type|model|type+model|harness]
+  chart      Dithered chart of estimate vs actual per task
+             [--last 30] [--rows 10] [--svg out.svg] [--light] [--no-color]
   lint       Validate every log line; exits 1 on errors
   config     Print the resolved configuration
 
@@ -70,7 +73,18 @@ const num = (s: string | undefined) => {
   return n;
 };
 
-export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): { code: number; out: string } {
+export interface MainOptions {
+  /** Terminal width for charts. */
+  columns?: number;
+  /** Whether stdout is a terminal (enables color). */
+  isTTY?: boolean;
+}
+
+export function main(
+  argv: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  opts: MainOptions = {},
+): { code: number; out: string } {
   const { values: o, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -94,6 +108,11 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): { co
       outlier: { type: "boolean" },
       reason: { type: "string" },
       by: { type: "string" },
+      last: { type: "string" },
+      rows: { type: "string" },
+      svg: { type: "string" },
+      light: { type: "boolean" },
+      "no-color": { type: "boolean" },
     },
   });
   const cmd = positionals[0];
@@ -154,6 +173,22 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): { co
       const s = computeStats(est.records(), { by, missThreshold: config.missThreshold, lessonRepeat: config.lessonRepeat });
       return emit(s, formatStats(s));
     }
+    case "chart": {
+      const common = {
+        last: num(o.last),
+        missThreshold: config.missThreshold,
+        theme: o.light ? ("light" as const) : ("dark" as const),
+      };
+      if (o.svg) {
+        writeFileSync(o.svg, renderSvg(est.records(), common));
+        return { code: 0, out: `Wrote ${o.svg}` };
+      }
+      const color = !o["no-color"] && !env.NO_COLOR && (opts.isTTY ?? false);
+      return {
+        code: 0,
+        out: renderTerminal(est.records(), { ...common, rows: num(o.rows), width: opts.columns ?? 80, color }).join("\n"),
+      };
+    }
     case "lint": {
       const lines = readLog(config.log, config.missThreshold);
       const problems = lines.filter((l) => l.issues.length);
@@ -180,7 +215,10 @@ const isEntry = () => {
 };
 if (isEntry()) {
   try {
-    const { code, out } = main(process.argv.slice(2));
+    const { code, out } = main(process.argv.slice(2), process.env, {
+      columns: process.stdout.columns,
+      isTTY: process.stdout.isTTY,
+    });
     (code ? process.stderr : process.stdout).write(`${out}\n`);
     process.exitCode = code;
   } catch (e) {
