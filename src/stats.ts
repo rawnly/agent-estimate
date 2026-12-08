@@ -1,7 +1,8 @@
 import { normalizeModel, quantile } from "./calibrate.ts";
 import { missRatio, type EstimateRecord } from "./record.ts";
 
-export type GroupBy = "type" | "model" | "type+model";
+export type GroupBy = "type" | "model" | "type+model" | "harness";
+export const GROUP_BY: readonly GroupBy[] = ["type", "model", "type+model", "harness"];
 
 export interface GroupStats {
   key: string;
@@ -24,6 +25,7 @@ export interface Stats {
 
 const keyOf = (r: EstimateRecord, by: GroupBy) => {
   const model = normalizeModel(r.model) ?? "(unknown model)";
+  if (by === "harness") return r.harness ?? "(unknown harness)";
   return by === "type" ? r.type : by === "model" ? model : `${r.type} · ${model}`;
 };
 

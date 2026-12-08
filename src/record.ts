@@ -3,6 +3,8 @@ export interface EstimateRecord {
   ts: string;
   session_id?: string | null;
   model?: string | null;
+  /** Agent harness that ran the task, e.g. "pi" or "claude-code". Recorded for stats, not used to calibrate. */
+  harness?: string | null;
   task: string;
   type: string;
   tags?: string[];
@@ -66,6 +68,8 @@ export function validateRecord(value: unknown, missThreshold = 0.3): RecordIssue
     err("raw_est_min must be a positive number");
   if (r.raw_est_min == null) warn("raw_est_min missing: calibration falls back to est_min");
   if (r.model == null) warn("model missing: entry only counts toward type-level calibration");
+  if (r.harness != null && (typeof r.harness !== "string" || r.harness === ""))
+    err("harness must be a non-empty string");
   if (r.tags != null && (!Array.isArray(r.tags) || r.tags.some((t) => typeof t !== "string")))
     err("tags must be an array of strings");
   if (r.range_min != null) {

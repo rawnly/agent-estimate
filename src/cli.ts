@@ -6,7 +6,7 @@ import { calibrate } from "./calibrate.ts";
 import { Estimator, MissReasonRequiredError } from "./estimator.ts";
 import { formatFinished, formatStart, formatStats } from "./format.ts";
 import type { Breakdown } from "./record.ts";
-import { computeStats, type GroupBy } from "./stats.ts";
+import { computeStats, GROUP_BY, type GroupBy } from "./stats.ts";
 import { configPath, loadConfig, readLog } from "./store.ts";
 
 const HELP = `agent-estimate: calibrated time estimates for coding agents
@@ -16,14 +16,14 @@ Usage: agent-estimate <command> [options]
 Commands:
   start      Calibrate a raw breakdown against the log and start the clock
              --task <text> --type <type> --breakdown inspection=10,implementation=40,validation=15
-             [--tags a,b] [--model provider/id:level] [--session <id>]
+             [--tags a,b] [--model provider/id:level] [--harness <name>] [--session <id>]
   stop       Stop the clock and append the record
              [--id <id>] [--actual <min>] [--breakdown-actual k=v,...] [--tool-calls <n>]
              [--miss-reason <text>] [--lesson <text>] [--outlier]
   cancel     Log an abandoned task with actual_min null   [--id <id>] [--reason <text>]
   status     List running estimates
   calibrate  Show the ratio a new task would get           --type <type> [--model <model>]
-  stats      Accuracy per group                            [--by type|model|type+model]
+  stats      Accuracy per group                            [--by type|model|type+model|harness]
   lint       Validate every log line; exits 1 on errors
   config     Print the resolved configuration
 
@@ -33,6 +33,7 @@ Global options:
 
 Model and session default to $AGENT_ESTIMATE_MODEL / $AGENT_ESTIMATE_SESSION, then Pi's
 $PI_PROVIDER/$PI_MODEL:$PI_REASONING_LEVEL and $PI_SESSION_ID.
+Harness defaults to $AGENT_ESTIMATE_HARNESS, then "pi" inside Pi, "claude-code" inside Claude Code.
 `;
 
 export function parseBreakdown(s: string | undefined): Breakdown | undefined {
@@ -51,6 +52,14 @@ function envModel(env: NodeJS.ProcessEnv): string | undefined {
   if (env.AGENT_ESTIMATE_MODEL) return env.AGENT_ESTIMATE_MODEL;
   if (env.PI_PROVIDER && env.PI_MODEL)
     return `${env.PI_PROVIDER}/${env.PI_MODEL}${env.PI_REASONING_LEVEL ? `:${env.PI_REASONING_LEVEL}` : ""}`;
+  return undefined;
+}
+
+/** Only harnesses that announce themselves in the environment; anything else stays unknown rather than guessed. */
+export function detectHarness(env: NodeJS.ProcessEnv): string | undefined {
+  if (env.AGENT_ESTIMATE_HARNESS) return env.AGENT_ESTIMATE_HARNESS;
+  if (env.PI_CODING_AGENT === "true") return "pi";
+  if (env.CLAUDECODE) return "claude-code";
   return undefined;
 }
 
@@ -74,6 +83,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): { co
       tags: { type: "string" },
       breakdown: { type: "string" },
       model: { type: "string" },
+      harness: { type: "string" },
       session: { type: "string" },
       id: { type: "string" },
       actual: { type: "string" },
@@ -102,6 +112,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): { co
         tags: o.tags?.split(",").map((t) => t.trim()).filter(Boolean),
         breakdown: parseBreakdown(o.breakdown) ?? {},
         model: o.model ?? envModel(env) ?? null,
+        harness: o.harness ?? detectHarness(env) ?? null,
         session_id: session,
       });
       return emit(r, formatStart(r));
@@ -139,7 +150,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): { co
     }
     case "stats": {
       const by = (o.by ?? "type") as GroupBy;
-      if (!["type", "model", "type+model"].includes(by)) throw new Error("--by must be type, model or type+model");
+      if (!GROUP_BY.includes(by)) throw new Error(`--by must be one of ${GROUP_BY.join(", ")}`);
       const s = computeStats(est.records(), { by, missThreshold: config.missThreshold, lessonRepeat: config.lessonRepeat });
       return emit(s, formatStats(s));
     }

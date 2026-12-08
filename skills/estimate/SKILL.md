@@ -12,7 +12,7 @@ Estimates are **minutes of agent execution time** (tool latency, test runs, exte
 ## Pick the interface
 
 - If an `estimate` tool is available (Pi with the agent-estimate extension), use it. It fills in model, session and tool-call count for you.
-- Otherwise use the CLI: `npx -y agent-estimate <command>` (or `agent-estimate` if installed globally). Pass `--model provider/id:thinking` and `--session <id>` when the environment does not already set `AGENT_ESTIMATE_MODEL` / `AGENT_ESTIMATE_SESSION`.
+- Otherwise use the CLI: `npx -y agent-estimate <command>` (or `agent-estimate` if installed globally). Pass `--model provider/id:thinking`, `--session <id>` and `--harness <name>` (e.g. `codex`) when the environment does not already set `AGENT_ESTIMATE_MODEL` / `AGENT_ESTIMATE_SESSION` / `AGENT_ESTIMATE_HARNESS`. Pi and Claude Code are detected automatically.
 
 ## 1. Start
 

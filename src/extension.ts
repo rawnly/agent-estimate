@@ -69,6 +69,7 @@ export default function estimateExtension(pi: ExtensionAPI) {
               tags: p.tags,
               breakdown: p.breakdown ?? {},
               model,
+              harness: "pi",
               session_id,
             });
             return done(formatStart(r), { action: "start", started: r });

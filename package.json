@@ -1,6 +1,6 @@
 {
   "name": "agent-estimate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Calibrated time estimates for coding agents: a JSONL log, a CLI, a Pi extension and a harness-neutral skill",
   "keywords": ["pi-package", "pi-extension", "agent", "estimation", "calibration", "claude-code"],
   "license": "MIT",

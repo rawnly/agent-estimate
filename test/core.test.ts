@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { main } from "../src/cli.ts";
+import { detectHarness, main } from "../src/cli.ts";
 import {
   calibrate,
   computeStats,
@@ -143,6 +143,38 @@ describe("stats", () => {
     assert.deepEqual([feature.n, feature.hitRate, feature.accuracyRatio], [3, 1, 1]);
     assert.equal(s.groups.find((g) => g.key === "docs")!.cancelled, 1);
     assert.equal(s.repeatedLessons[0]?.count, 3);
+  });
+});
+
+describe("harness", () => {
+  test("detects only harnesses that announce themselves, explicit setting wins", () => {
+    assert.equal(detectHarness({ AGENT_ESTIMATE_HARNESS: "codex", PI_CODING_AGENT: "true" }), "codex");
+    assert.equal(detectHarness({ PI_CODING_AGENT: "true" }), "pi");
+    assert.equal(detectHarness({ CLAUDECODE: "1" }), "claude-code");
+    assert.equal(detectHarness({}), undefined);
+  });
+
+  test("is recorded, validated, grouped in stats, and ignored by calibration", () => {
+    const records = [
+      ...[2, 2, 2].map((a) => rec({ actual_min: a, harness: "pi", miss_reason: "m" })),
+      ...[8, 8, 8].map((a) => rec({ actual_min: a, harness: "claude-code" })),
+    ];
+    assert.equal(calibrate(records, { type: "feature", model: "anthropic/sonnet" }).n, 6, "harness does not split tiers");
+    const keys = computeStats([...records, rec({})], { by: "harness" }).groups.map((g) => g.key).sort();
+    assert.deepEqual(keys, ["(unknown harness)", "claude-code", "pi"]);
+    assert.ok(validateRecord(rec({ harness: "" })).some((i) => i.message.includes("harness")));
+    assert.ok(!validateRecord(rec({})).some((i) => i.message.includes("harness")), "missing harness is fine");
+  });
+
+  test("cli start records the detected harness and --harness overrides it", () => {
+    const log = tmpLog();
+    const e = { ...env(log), CLAUDECODE: "1" };
+    main(["start", "--task", "t", "--type", "docs", "--breakdown", "a=5"], e);
+    assert.equal(JSON.parse(main(["stop", "--actual", "5", "--json"], e).out).harness, "claude-code");
+    main(["start", "--task", "t", "--type", "docs", "--breakdown", "a=5", "--harness", "codex"], e);
+    assert.equal(JSON.parse(main(["stop", "--actual", "5", "--json"], e).out).harness, "codex");
+    assert.match(main(["stats", "--by", "harness"], e).out, /claude-code/);
+    assert.throws(() => main(["stats", "--by", "nope"], e), /harness/);
   });
 });
 

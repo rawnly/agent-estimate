@@ -10,6 +10,7 @@ export interface StartInput {
   /** Unscaled per-step minutes; the raw estimate is their sum. */
   breakdown: Breakdown;
   model?: string | null;
+  harness?: string | null;
   session_id?: string | null;
 }
 
@@ -75,6 +76,7 @@ export class Estimator {
       record: {
         session_id: input.session_id ?? null,
         model: input.model ?? null,
+        harness: input.harness ?? null,
         task: input.task.trim(),
         type: input.type,
         tags: input.tags ?? [],
