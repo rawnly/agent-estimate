@@ -1,0 +1,27 @@
+[tools]
+node = "24"
+
+[tasks.install]
+description = "Install dependencies from the lockfile"
+run = "npm ci"
+
+[tasks.check]
+description = "Typecheck"
+run = "npx tsc --noEmit"
+
+[tasks.test]
+description = "Run the tests (Node strips the types, no build needed)"
+run = "node --test test/*.test.ts"
+
+[tasks.build]
+description = "Compile the CLI and library to dist/, then smoke-test the CLI"
+run = ["npm run build", "node dist/cli.js --help > /dev/null"]
+
+[tasks.pack]
+description = "Check what npm would publish, without publishing"
+depends = ["build"]
+run = "npm pack --dry-run"
+
+[tasks.ci]
+description = "Everything CI runs"
+depends = ["check", "test", "pack"]

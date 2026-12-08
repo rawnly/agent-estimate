@@ -93,11 +93,13 @@ One JSON object per line:
 ## Development
 
 ```bash
-npm test         # node --test, no build needed (Node ≥ 22.19 strips types)
-npm run check    # typecheck
-npm run build    # dist/ for the CLI and library
+mise run install # npm ci with the pinned Node
+mise run ci      # typecheck, tests, build + CLI smoke test, npm pack --dry-run
+mise tasks       # every task
 pi -e . -p "call the estimate tool with action status"   # smoke-test the extension
 ```
+
+CI (`.github/workflows/ci.yml`) runs `mise run ci` on Node 22.19 (the engines floor) and 24. It never publishes.
 
 ## License
 
