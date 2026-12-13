@@ -1,5 +1,5 @@
 [tools]
-node = "24"
+node = "lts"
 
 [tasks.install]
 description = "Install dependencies from the lockfile"
