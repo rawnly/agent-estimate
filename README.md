@@ -75,7 +75,7 @@ ae lint
 ae config
 ```
 
-The binary is `ae`; the npm package is still `agent-estimate`. Add `--json` to any command for machine-readable output. Exit codes: 0 ok, 1 error or lint errors, 3 a miss_reason is required.
+The binary is `ae`; the npm package is still `agent-estimate`. Add `--json` to any command for machine-readable output. `ae -v` prints the version. Exit codes: 0 ok, 1 error or lint errors, 3 a miss_reason is required.
 
 Model and session default to `AGENT_ESTIMATE_MODEL` / `AGENT_ESTIMATE_SESSION`, then Pi's `PI_PROVIDER`/`PI_MODEL`/`PI_REASONING_LEVEL` and `PI_SESSION_ID`. Harness defaults to `AGENT_ESTIMATE_HARNESS`, then `pi` when `PI_CODING_AGENT=true`, then `claude-code` when `CLAUDECODE` is set.
 

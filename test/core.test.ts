@@ -223,4 +223,11 @@ describe("cli", () => {
   test("rejects a malformed breakdown", () => {
     assert.throws(() => main(["start", "--task", "t", "--type", "x", "--breakdown", "a=oops"], env(tmpLog())), /bad breakdown/);
   });
+
+  test("-v and --version print the package version", () => {
+    const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+    assert.deepEqual(main(["-v"], env(tmpLog())), { code: 0, out: version });
+    assert.deepEqual(main(["--version"], env(tmpLog())), { code: 0, out: version });
+    assert.deepEqual(main(["-v", "--json"], env(tmpLog())), { code: 0, out: JSON.stringify({ version }, null, 2) });
+  });
 });

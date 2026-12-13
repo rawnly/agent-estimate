@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { realpathSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { calibrate } from "./calibrate.ts";
@@ -33,11 +33,14 @@ Commands:
 Global options:
   --log <path>   Log file (default: $AGENT_ESTIMATE_LOG, then config file, then XDG data dir)
   --json         Machine-readable output
+  -v, --version  Print the version
 
 Model and session default to $AGENT_ESTIMATE_MODEL / $AGENT_ESTIMATE_SESSION, then Pi's
 $PI_PROVIDER/$PI_MODEL:$PI_REASONING_LEVEL and $PI_SESSION_ID.
 Harness defaults to $AGENT_ESTIMATE_HARNESS, then "pi" inside Pi, "claude-code" inside Claude Code.
 `;
+
+export const VERSION: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 export function parseBreakdown(s: string | undefined): Breakdown | undefined {
   if (!s) return undefined;
@@ -92,6 +95,7 @@ export function main(
       log: { type: "string" },
       json: { type: "boolean" },
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
       task: { type: "string" },
       type: { type: "string" },
       tags: { type: "string" },
@@ -116,6 +120,7 @@ export function main(
     },
   });
   const cmd = positionals[0];
+  if (o.version) return { code: 0, out: o.json ? JSON.stringify({ version: VERSION }, null, 2) : VERSION };
   if (o.help || !cmd) return { code: cmd || o.help ? 0 : 1, out: HELP };
 
   const config = loadConfig(o.log ? { log: o.log } : {}, env);
