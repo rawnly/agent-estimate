@@ -30,7 +30,7 @@ export function loadConfig(overrides: Partial<Config> = {}, env: NodeJS.ProcessE
     try {
       file = JSON.parse(readFileSync(path, "utf8"));
     } catch (e) {
-      throw new Error(`agent-estimate: cannot parse config ${path}: ${(e as Error).message}`);
+      throw new Error(`ae: cannot parse config ${path}: ${(e as Error).message}`);
     }
   }
   const defaults: Config = {

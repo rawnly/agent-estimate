@@ -10,9 +10,9 @@ import type { Breakdown } from "./record.ts";
 import { computeStats, GROUP_BY, type GroupBy } from "./stats.ts";
 import { configPath, loadConfig, readLog } from "./store.ts";
 
-const HELP = `agent-estimate: calibrated time estimates for coding agents
+const HELP = `ae: calibrated time estimates for coding agents
 
-Usage: agent-estimate <command> [options]
+Usage: ae <command> [options]
 
 Commands:
   start      Calibrate a raw breakdown against the log and start the clock
@@ -222,7 +222,7 @@ if (isEntry()) {
     (code ? process.stderr : process.stdout).write(`${out}\n`);
     process.exitCode = code;
   } catch (e) {
-    process.stderr.write(`agent-estimate: ${(e as Error).message}\n`);
+    process.stderr.write(`ae: ${(e as Error).message}\n`);
     process.exitCode = e instanceof MissReasonRequiredError ? 3 : 1;
   }
 }

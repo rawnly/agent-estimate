@@ -12,7 +12,7 @@ Estimates are **minutes of agent execution time** (tool latency, test runs, exte
 ## Pick the interface
 
 - If an `estimate` tool is available (Pi with the agent-estimate extension), use it. It fills in model, session and tool-call count for you.
-- Otherwise use the CLI: `npx -y agent-estimate <command>` (or `agent-estimate` if installed globally). Pass `--model provider/id:thinking`, `--session <id>` and `--harness <name>` (e.g. `codex`) when the environment does not already set `AGENT_ESTIMATE_MODEL` / `AGENT_ESTIMATE_SESSION` / `AGENT_ESTIMATE_HARNESS`. Pi and Claude Code are detected automatically.
+- Otherwise use the CLI: `npx -y -p agent-estimate ae <command>` (or `ae` if installed globally). Pass `--model provider/id:thinking`, `--session <id>` and `--harness <name>` (e.g. `codex`) when the environment does not already set `AGENT_ESTIMATE_MODEL` / `AGENT_ESTIMATE_SESSION` / `AGENT_ESTIMATE_HARNESS`. Pi and Claude Code are detected automatically.
 
 ## 1. Start
 
@@ -22,7 +22,7 @@ Tool: `estimate` with `action: "start"`, `task`, `type`, `tags`, `breakdown: {in
 
 CLI:
 ```
-agent-estimate start --task "add CSV export" --type feature --tags ts,api \
+ae start --task "add CSV export" --type feature --tags ts,api \
   --breakdown inspection=10,implementation=40,validation=15
 ```
 
@@ -32,11 +32,11 @@ Tell the user what it returns: estimated duration, range, confidence. Add no buf
 
 ## 2. Stop or cancel
 
-When done: `action: "stop"` (CLI `agent-estimate stop`), optionally with `breakdown_actual` and a `lesson` worth reusing.
+When done: `action: "stop"` (CLI `ae stop`), optionally with `breakdown_actual` and a `lesson` worth reusing.
 
 If actual is more than 30% off, stop refuses until you pass `miss_reason` naming a concrete cause ("full test suite took 9 min", not "took longer"). If the run stalled for reasons unrelated to the work (rate limits, a hung orchestrator), also pass `outlier: true` (CLI `--outlier`) so it does not skew calibration.
 
-Abandoned: `action: "cancel"` with the reason (CLI `agent-estimate cancel --reason "..."`).
+Abandoned: `action: "cancel"` with the reason (CLI `ae cancel --reason "..."`).
 
 Then tell the user estimate vs actual in one line, plus the reason for any miss.
 
@@ -45,5 +45,5 @@ Then tell the user estimate vs actual in one line, plus the reason for any miss.
 - One running estimate per task; `status` lists running ones.
 - Only the main agent starts and stops estimates. Sub-agents report their timing in the reply.
 - Never put secrets or personal data in task, tags or lessons.
-- `agent-estimate chart --svg <file>` renders estimate vs actual per task; attach it when reporting on estimation accuracy.
-- `agent-estimate stats` shows lessons that repeated 3+ times: write them down where future agents will read them.
+- `ae chart --svg <file>` renders estimate vs actual per task; attach it when reporting on estimation accuracy.
+- `ae stats` shows lessons that repeated 3+ times: write them down where future agents will read them.

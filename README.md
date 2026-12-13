@@ -8,7 +8,7 @@ It ships four things in one package:
 
 | Part | For |
 |---|---|
-| `agent-estimate` CLI | any agent that can run a shell: Claude Code, Codex, Pi, scripts |
+| `ae` CLI | any agent that can run a shell: Claude Code, Codex, Pi, scripts |
 | Pi extension | an `estimate` tool that fills in model, session and tool-call count, plus `/estimates` (chart + stats) |
 | `estimate` skill | the procedure, harness-neutral: when to estimate, how to stop, the miss rule |
 | Library | `import { Estimator, calibrate, computeStats } from "agent-estimate"` |
@@ -29,7 +29,7 @@ npm i -g agent-estimate
 cp -r "$(npm root -g)/agent-estimate/skills/estimate" ~/.claude/skills/
 ```
 
-Or add to your `AGENTS.md` / `CLAUDE.md`: "Before a non-trivial task, follow the estimate skill (`agent-estimate --help`)."
+Or add to your `AGENTS.md` / `CLAUDE.md`: "Before a non-trivial task, follow the estimate skill (`ae --help`)."
 
 ## How it works
 
@@ -51,7 +51,7 @@ stop   → actual = wall-clock minutes (or --actual)
 
 ## Chart
 
-`agent-estimate chart` draws estimate vs actual for the most recent tasks as an ordered-dither bar chart: the estimate is a hatched grey bar, the actual a dithered bar coloured by verdict (green within the miss threshold, orange over, blue under, red for flagged outliers). The y axis is logarithmic, because task times range from 1 minute to many hours.
+`ae chart` draws estimate vs actual for the most recent tasks as an ordered-dither bar chart: the estimate is a hatched grey bar, the actual a dithered bar coloured by verdict (green within the miss threshold, orange over, blue under, red for flagged outliers). The y axis is logarithmic, because task times range from 1 minute to many hours.
 
 - In a terminal it draws truecolor braille dots (2×4 per cell), which works in any truecolor terminal.
 - `--svg chart.svg` writes a standalone SVG for sharing. Hover a bar pair to see its task.
@@ -64,18 +64,18 @@ The dither engine (Bayer thresholds, OKLCH tone ramps, fills, braille packing) i
 ## CLI
 
 ```
-agent-estimate start --task "..." --type feature --tags ts,api --breakdown inspection=10,implementation=40,validation=15
-agent-estimate status
-agent-estimate stop [--actual 14] [--breakdown-actual inspection=3,implementation=8] [--miss-reason "..."] [--lesson "..."] [--outlier]
-agent-estimate cancel --reason "user changed plans"
-agent-estimate calibrate --type feature [--model provider/id]
-agent-estimate stats [--by type|model|type+model|harness]
-agent-estimate chart [--last 30] [--rows 10] [--svg chart.svg] [--light] [--no-color]
-agent-estimate lint
-agent-estimate config
+ae start --task "..." --type feature --tags ts,api --breakdown inspection=10,implementation=40,validation=15
+ae status
+ae stop [--actual 14] [--breakdown-actual inspection=3,implementation=8] [--miss-reason "..."] [--lesson "..."] [--outlier]
+ae cancel --reason "user changed plans"
+ae calibrate --type feature [--model provider/id]
+ae stats [--by type|model|type+model|harness]
+ae chart [--last 30] [--rows 10] [--svg chart.svg] [--light] [--no-color]
+ae lint
+ae config
 ```
 
-Add `--json` to any command for machine-readable output. Exit codes: 0 ok, 1 error or lint errors, 3 a miss_reason is required.
+The binary is `ae`; the npm package is still `agent-estimate`. Add `--json` to any command for machine-readable output. Exit codes: 0 ok, 1 error or lint errors, 3 a miss_reason is required.
 
 Model and session default to `AGENT_ESTIMATE_MODEL` / `AGENT_ESTIMATE_SESSION`, then Pi's `PI_PROVIDER`/`PI_MODEL`/`PI_REASONING_LEVEL` and `PI_SESSION_ID`. Harness defaults to `AGENT_ESTIMATE_HARNESS`, then `pi` when `PI_CODING_AGENT=true`, then `claude-code` when `CLAUDECODE` is set.
 
@@ -102,7 +102,7 @@ One JSON object per line:
 {"ts":"2026-12-07T20:46:00+01:00","session_id":"…","model":"anthropic/claude-sonnet-5-5:low","harness":"pi","task":"add CSV export","type":"feature","tags":["ts"],"raw_est_min":80,"est_min":36,"range_min":[12,60],"confidence":"low","breakdown_est":{"inspection":10,"implementation":55,"validation":15},"actual_min":30,"breakdown_actual":{"inspection":4,"implementation":20,"validation":6},"tool_calls":22,"lesson":"…"}
 ```
 
-`actual_min: null` means cancelled. `raw_est_min` may be missing in hand-written entries; calibration then uses `est_min`. `agent-estimate lint` reports anything malformed.
+`actual_min: null` means cancelled. `raw_est_min` may be missing in hand-written entries; calibration then uses `est_min`. `ae lint` reports anything malformed.
 
 ## Development
 

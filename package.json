@@ -20,7 +20,7 @@
     }
   },
   "bin": {
-    "agent-estimate": "./dist/cli.js"
+    "ae": "./dist/cli.js"
   },
   "files": [
     "CHANGELOG.md",
