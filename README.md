@@ -75,7 +75,14 @@ ae lint
 ae config
 ```
 
-The binary is `ae`; the npm package is still `agent-estimate`. Add `--json` to any command for machine-readable output. `ae -v` prints the version. Exit codes: 0 ok, 1 error or lint errors, 3 a miss_reason is required.
+The binary is `ae`; the npm package is still `agent-estimate`. Every command takes `--json` (machine-readable output on stdout), `--log <path>`, `--no-color`, `-h`/`--help` and `-v`/`--version`.
+
+- `ae <command> --help` (or `ae help <command>`) shows that command's flags and examples; `ae --help` lists everything.
+- `ae` alone prints a short description with two examples.
+- Output goes to stdout, everything else (errors, warnings, help for a bare `ae`) to stderr, so `ae status --json | jq` works.
+- Exit codes: `0` ok, `1` error or lint findings, `2` bad usage (unknown command or flag, missing or unparseable flag), `3` a `miss_reason` is required.
+- Color only when writing to a terminal, and off with `--no-color`, `NO_COLOR`, or `TERM=dumb`.
+- An unknown command or flag suggests the nearest one, and never guesses on your behalf.
 
 Model and session default to `AGENT_ESTIMATE_MODEL` / `AGENT_ESTIMATE_SESSION`, then Pi's `PI_PROVIDER`/`PI_MODEL`/`PI_REASONING_LEVEL` and `PI_SESSION_ID`. Harness defaults to `AGENT_ESTIMATE_HARNESS`, then `pi` when `PI_CODING_AGENT=true`, then `claude-code` when `CLAUDECODE` is set.
 

@@ -195,7 +195,9 @@ describe("harness", () => {
     main(["start", "--task", "t", "--type", "docs", "--breakdown", "a=5", "--harness", "codex"], e);
     assert.equal(JSON.parse(main(["stop", "--actual", "5", "--json"], e).out).harness, "codex");
     assert.match(main(["stats", "--by", "harness"], e).out, /claude-code/);
-    assert.throws(() => main(["stats", "--by", "nope"], e), /harness/);
+    const bad = main(["stats", "--by", "nope"], e);
+    assert.equal(bad.code, 2);
+    assert.match(bad.err!, /--by must be one of .*harness/);
   });
 });
 
@@ -221,7 +223,9 @@ describe("cli", () => {
   });
 
   test("rejects a malformed breakdown", () => {
-    assert.throws(() => main(["start", "--task", "t", "--type", "x", "--breakdown", "a=oops"], env(tmpLog())), /bad breakdown/);
+    const r = main(["start", "--task", "t", "--type", "x", "--breakdown", "a=oops"], env(tmpLog()));
+    assert.equal(r.code, 2);
+    assert.match(r.err!, /bad breakdown/);
   });
 
   test("-v and --version print the package version", () => {
@@ -229,5 +233,79 @@ describe("cli", () => {
     assert.deepEqual(main(["-v"], env(tmpLog())), { code: 0, out: version });
     assert.deepEqual(main(["--version"], env(tmpLog())), { code: 0, out: version });
     assert.deepEqual(main(["-v", "--json"], env(tmpLog())), { code: 0, out: JSON.stringify({ version }, null, 2) });
+  });
+});
+
+describe("help and usage", () => {
+  const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+
+  test("bare ae prints concise help to stderr", () => {
+    const r = main([], env(tmpLog()));
+    assert.equal(r.code, 1);
+    assert.equal(r.out, "");
+    assert.match(r.err!, /calibrated time estimates/);
+    assert.match(r.err!, /ae --help/);
+    assert.doesNotMatch(r.err!, /Options/);
+  });
+
+  test("-h, --help and help print full help on stdout, plain off a terminal", () => {
+    for (const args of [["-h"], ["--help"], ["help"]]) {
+      const r = main(args, env(tmpLog()));
+      assert.equal(r.code, 0);
+      assert.equal(r.err, undefined);
+      assert.match(r.out, /Commands/);
+      assert.doesNotMatch(r.out, /\x1b\[/);
+    }
+  });
+
+  test("help is per command, and -h works at the end of a command line", () => {
+    const start = main(["start", "--help"], env(tmpLog()));
+    assert.equal(start.code, 0);
+    assert.match(start.out, /ae start — /);
+    assert.match(start.out, /--breakdown/);
+    assert.deepEqual(main(["help", "start"], env(tmpLog())), start);
+    assert.deepEqual(main(["start", "--task", "t", "-h"], env(tmpLog())), start);
+  });
+
+  test("color needs a terminal, and --no-color, NO_COLOR and TERM=dumb switch it off", () => {
+    const tty = main(["--help"], env(tmpLog()), { isTTY: true });
+    assert.match(tty.out, /\x1b\[1;36mCommands\x1b\[0m/);
+    assert.equal(plain(tty.out), main(["--help"], env(tmpLog())).out);
+    for (const [args, e] of [
+      [["--help", "--no-color"], env(tmpLog())],
+      [["--help"], { ...env(tmpLog()), NO_COLOR: "1" }],
+      [["--help"], { ...env(tmpLog()), TERM: "dumb" }],
+    ] as Array<[string[], NodeJS.ProcessEnv]>) {
+      assert.doesNotMatch(main(args, e, { isTTY: true }).out, /\x1b\[/);
+    }
+  });
+
+  test("an unknown command or flag exits 2 and suggests the nearest command", () => {
+    const command = main(["strat"], env(tmpLog()));
+    assert.equal(command.code, 2);
+    assert.match(command.err!, /strat is not a command\. Did you mean `ae start`\?/);
+    const flag = main(["status", "--bogus"], env(tmpLog()));
+    assert.equal(flag.code, 2);
+    assert.match(flag.err!, /unknown option --bogus/);
+    assert.doesNotMatch(flag.err!, /positional argument/);
+    assert.match(flag.err!, /Run `ae --help`/);
+    assert.match(main(["status", "--log"], env(tmpLog())).err!, /--log needs a value/);
+  });
+
+  test("missing required flags exit 2 with that command's usage and an example", () => {
+    const start = main(["start", "--task", "t"], env(tmpLog()));
+    assert.equal(start.code, 2);
+    assert.match(start.err!, /start needs --type, --breakdown/);
+    assert.match(start.err!, /Usage: ae start/);
+    assert.match(start.err!, /Run `ae start --help`/);
+    assert.match(main(["calibrate"], env(tmpLog())).err!, /calibrate needs --type/);
+  });
+
+  test("an unknown --type warns on stderr and still records", () => {
+    const e = env(tmpLog());
+    const r = main(["start", "--task", "t", "--type", "feture", "--breakdown", "a=5"], e);
+    assert.equal(r.code, 0);
+    assert.match(r.err!, /unknown type "feture", did you mean "feature"\?/);
+    assert.equal(main(["status"], e).err, undefined);
   });
 });
