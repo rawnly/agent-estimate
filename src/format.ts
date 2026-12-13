@@ -11,9 +11,18 @@ export function formatStart(r: StartResult): string {
     c.basis === "none"
       ? "no history yet, ratio 1.0"
       : `ratio ${c.ratio.toFixed(2)} from ${c.n} ${c.basis} entries${c.dropped ? `, ${c.dropped} outliers dropped` : ""}`;
+  const similar = r.similar_tasks.length
+    ? [
+        "Similar completed tasks:",
+        ...r.similar_tasks.map(({ record, score }) =>
+          `  ${Math.round(score * 100)}%  ${record.task} — ${record.actual_min} min actual / ${record.raw_est_min ?? record.est_min} min raw`,
+        ),
+      ]
+    : [];
   return [
     `Estimate ${r.est_min} min (range ${r.range_min[0]}-${r.range_min[1]}, ${r.confidence} confidence).`,
     `Raw ${r.raw_est_min} min, ${basis}.`,
+    ...similar,
     `Clock started, id ${r.id}.`,
   ].join("\n");
 }

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { calibrate, scale, type ScaledEstimate } from "./calibrate.ts";
 import { missRatio, type Breakdown, type EstimateRecord } from "./record.ts";
+import { findSimilarTasks, type SimilarTask } from "./similar.ts";
 import { appendRecord, readActive, readRecords, writeActive, type ActiveEstimate, type Config } from "./store.ts";
 
 export interface StartInput {
@@ -15,6 +16,7 @@ export interface StartInput {
 }
 
 export interface StartResult extends ScaledEstimate {
+  similar_tasks: SimilarTask[];
   id: string;
   started_at: string;
 }
@@ -69,7 +71,9 @@ export class Estimator {
     const raw = sum(input.breakdown ?? {});
     if (!(raw > 0)) throw new Error("breakdown must contain at least one positive step");
 
-    const scaled = scale(raw, calibrate(this.records(), input, { minSamples: this.config.minSamples }));
+    const records = this.records();
+    const scaled = scale(raw, calibrate(records, input, { minSamples: this.config.minSamples }));
+    const similar_tasks = findSimilarTasks(records, input);
     const entry: ActiveEstimate = {
       id: randomBytes(4).toString("hex"),
       started_at: this.now().toISOString(),
@@ -88,7 +92,7 @@ export class Estimator {
       },
     };
     writeActive(this.config.log, [...this.active(), entry]);
-    return { ...scaled, id: entry.id, started_at: entry.started_at };
+    return { ...scaled, similar_tasks, id: entry.id, started_at: entry.started_at };
   }
 
   /** Pick by id, else the newest estimate of the session, else the newest overall. */

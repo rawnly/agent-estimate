@@ -9,6 +9,7 @@ import {
   computeStats,
   dropOutliers,
   Estimator,
+  findSimilarTasks,
   loadConfig,
   MissReasonRequiredError,
   normalizeModel,
@@ -73,6 +74,26 @@ describe("calibrate", () => {
   test("drops a statistical outlier like an 848-minute stall", () => {
     const ratios = [0.4, 0.5, 0.45, 0.3, 0.6, 16.6];
     assert.deepEqual(dropOutliers(ratios), { kept: [0.4, 0.5, 0.45, 0.3, 0.6], dropped: 1 });
+  });
+});
+
+describe("findSimilarTasks", () => {
+  test("ranks by matching type, tags, and wording while excluding unusable outcomes", () => {
+    const similar = rec({ task: "Fix parser timeout", tags: ["parser", "timeout"], actual_min: 12 });
+    const sameTypeUnrelated = rec({ task: "Update docs", tags: ["docs"], actual_min: 5 });
+    const sharedTagsAcrossTypes = rec({ task: "Document parser timeout guard", type: "docs", tags: ["parser"], actual_min: 8 });
+    const matches = findSimilarTasks(
+      [
+        sameTypeUnrelated,
+        sharedTagsAcrossTypes,
+        similar,
+        rec({ task: "Fix parser timeout", tags: ["parser"], actual_min: null }),
+        rec({ task: "Fix parser timeout", tags: ["parser"], outlier: true }),
+      ],
+      { task: "Fix parser timeout handling", type: "feature", tags: ["parser", "timeout"] },
+    );
+    assert.deepEqual(matches.map(({ record }) => record.task), ["Fix parser timeout", "Document parser timeout guard"]);
+    assert.ok(matches[0].score > matches[1].score);
   });
 });
 
